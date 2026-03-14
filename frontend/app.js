@@ -21,12 +21,18 @@
         viewerPlaceholder: $("#viewer-placeholder"),
         viewer3d: $("#viewer-3d"),
         viewerLoading: $("#viewer-loading"),
+        whatifSection: $("#whatif-section"),
+        whatifSelect: $("#whatif-select"),
+        whatifApplyBtn: $("#whatif-apply-btn"),
+        whatifResult: $("#whatif-result"),
+        expandAllBtn: $("#expand-all-btn"),
+        allEndpoints: $("#all-endpoints"),
     };
 
     const CATEGORIES = {
         Absorption: "How well the molecule gets into the body (e.g. gut, solubility).",
         Distribution: "Where the molecule goes (e.g. brain penetration, efflux pumps).",
-        Metabolism: "How enzymes break it down or interact (affects half-life and drug–drug interactions).",
+        Metabolism: "How enzymes break it down or interact (affects half-life and drug\u2013drug interactions).",
         Toxicity: "Safety-related endpoints (cardiac, liver, DNA damage risk).",
     };
 
@@ -35,17 +41,29 @@
         tweakData: null,
         viewerInstance: null,
         radarCharts: [],
+        whatifRadarChart: null,
         viewerOptions: [],
+        transforms: null,
+        allEndpointsOpen: false,
     };
 
     /* ── API ── */
 
-    async function api(endpoint, smiles) {
+    async function api(endpoint, body) {
         const res = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ smiles }),
+            body: JSON.stringify(body),
         });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({ detail: res.statusText }));
+            throw new Error(err.detail || "Request failed");
+        }
+        return res.json();
+    }
+
+    async function apiGet(endpoint) {
+        const res = await fetch(endpoint);
         if (!res.ok) {
             const err = await res.json().catch(() => ({ detail: res.statusText }));
             throw new Error(err.detail || "Request failed");
@@ -57,6 +75,26 @@
         const res = await fetch(`/structure3d?smiles=${encodeURIComponent(smiles)}`);
         if (!res.ok) throw new Error("Failed to load 3D structure");
         return res.text();
+    }
+
+    /* ── Transforms (for What-If) ── */
+
+    async function loadTransforms() {
+        if (state.transforms) return state.transforms;
+        try {
+            state.transforms = await apiGet("/transforms");
+        } catch {
+            state.transforms = [];
+        }
+        return state.transforms;
+    }
+
+    function populateWhatIfSelect(transforms) {
+        const sel = els.whatifSelect;
+        sel.innerHTML = '<option value="">Choose a transformation\u2026</option>';
+        transforms.forEach((t) => {
+            sel.innerHTML += `<option value="${esc(t.id)}" title="${esc(t.description)}">${esc(t.name)}</option>`;
+        });
     }
 
     /* ── 3D Viewer ── */
@@ -98,16 +136,14 @@
         fetchSdf(opt.smiles)
             .then((sdf) => {
                 if (!els.viewer3d) return;
-                const el = els.viewer3d;
                 if (typeof $3Dmol === "undefined") {
                     els.viewerLoading.classList.add("hidden");
                     return;
                 }
-                const viewerElId = el.id || "viewer-3d";
                 if (state.viewerInstance) {
                     state.viewerInstance.clear();
                 } else {
-                    state.viewerInstance = $3Dmol.createViewer(viewerElId, {
+                    state.viewerInstance = $3Dmol.createViewer(els.viewer3d.id || "viewer-3d", {
                         backgroundColor: "0x0d0d0f",
                     });
                 }
@@ -115,8 +151,8 @@
                 state.viewerInstance.setStyle({}, { stick: { radius: 0.15 }, sphere: { scale: 0.3 } });
                 if (opt.highlight && opt.highlight.length > 0) {
                     state.viewerInstance.setStyle(
-                        { indices: opt.highlight },
-                        { stick: { colors: ["orange"] }, sphere: { scale: 0.4, color: "orange" } }
+                        { index: opt.highlight },
+                        { stick: { color: "orange" }, sphere: { scale: 0.4, color: "orange" } }
                     );
                 }
                 state.viewerInstance.zoomTo();
@@ -131,12 +167,11 @@
     }
 
     function onViewerSelectChange() {
-        const val = els.viewerSelect.value;
-        const opt = getViewerOption(val);
+        const opt = getViewerOption(els.viewerSelect.value);
         if (opt) loadViewerStructure(opt);
     }
 
-    /* ── Radar: normalize value to 0–1 for display (bigger = better) ── */
+    /* ── Radar: normalize value to 0-1 for display (bigger = better) ── */
 
     const RADAR_NORM = {
         HIA_Hou: { dir: "above", min: 0, max: 1 },
@@ -158,6 +193,60 @@
         return v;
     }
 
+    function makeRadarChart(canvasId, radarData) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas || typeof Chart === "undefined" || !radarData || radarData.length === 0) return null;
+        const labels = radarData.map((d) => d.name);
+        const beforeNorm = radarData.map((d) => normRadarValue(d.key, d.before));
+        const afterNorm = radarData.map((d) => normRadarValue(d.key, d.after));
+        return new Chart(canvas, {
+            type: "radar",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: "Before",
+                        data: beforeNorm,
+                        borderColor: "rgba(255, 69, 58, 0.8)",
+                        backgroundColor: "rgba(255, 69, 58, 0.08)",
+                        pointBackgroundColor: "rgba(255, 69, 58, 0.9)",
+                        pointRadius: 3,
+                        borderWidth: 2,
+                    },
+                    {
+                        label: "After",
+                        data: afterNorm,
+                        borderColor: "rgba(48, 209, 88, 0.8)",
+                        backgroundColor: "rgba(48, 209, 88, 0.1)",
+                        pointBackgroundColor: "rgba(48, 209, 88, 0.9)",
+                        pointRadius: 3,
+                        borderWidth: 2,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 1,
+                        ticks: { display: false },
+                        grid: { color: "rgba(0, 0, 0, 0.05)" },
+                        angleLines: { color: "rgba(0, 0, 0, 0.05)" },
+                        pointLabels: { font: { size: 11 }, color: "#555568" },
+                    },
+                },
+                plugins: {
+                    legend: {
+                        position: "top",
+                        labels: { font: { size: 12 }, padding: 14, usePointStyle: true, pointStyleWidth: 8 },
+                    },
+                },
+            },
+        });
+    }
+
     /* ── Render: Score Panel (grouped) ── */
 
     function renderScoreLoading() {
@@ -165,6 +254,9 @@
         els.scoreGrid.innerHTML = Array(10)
             .fill('<div class="skeleton skeleton-card"></div>')
             .join("");
+        els.expandAllBtn.classList.add("hidden");
+        els.allEndpoints.classList.add("hidden");
+        state.allEndpointsOpen = false;
     }
 
     function renderScore(data) {
@@ -216,11 +308,37 @@
 
         els.scoreGrid.innerHTML = html || '<div class="score-group"><div class="score-grid"></div></div>';
 
+        if (data.all_properties && data.all_properties.length > 0) {
+            els.expandAllBtn.classList.remove("hidden");
+            renderAllEndpoints(data.all_properties);
+        } else {
+            els.expandAllBtn.classList.add("hidden");
+        }
+
         updateViewerSection(!!state.scoreData);
         if (state.scoreData) populateViewerSelect();
     }
 
-    /* ── Render: Tweak Panel (with radar + viewer hook) ── */
+    /* ── All 41 Endpoints ── */
+
+    function renderAllEndpoints(allProps) {
+        els.allEndpoints.innerHTML = allProps
+            .map((p) => `
+                <div class="all-endpoints__row">
+                    <span class="all-endpoints__key">${esc(p.key)}</span>
+                    <span class="all-endpoints__val">${fmtValue(p.value)}</span>
+                </div>`)
+            .join("");
+    }
+
+    function toggleAllEndpoints() {
+        state.allEndpointsOpen = !state.allEndpointsOpen;
+        els.allEndpoints.classList.toggle("hidden", !state.allEndpointsOpen);
+        els.expandAllBtn.classList.toggle("expand-btn--open", state.allEndpointsOpen);
+        els.expandAllBtn.textContent = state.allEndpointsOpen ? "Hide 41 endpoints" : "Show all 41 endpoints";
+    }
+
+    /* ── Render: Tweak Panel ── */
 
     function renderTweakLoading() {
         state.radarCharts.forEach((c) => c && c.destroy && c.destroy());
@@ -232,7 +350,7 @@
                     <div class="computing__dot"></div>
                     <div class="computing__dot"></div>
                 </div>
-                <span class="computing__text">Computing structural suggestions… this may take 10–20 seconds</span>
+                <span class="computing__text">Computing structural suggestions\u2026 this may take 10\u201320 seconds</span>
             </div>`;
     }
 
@@ -244,8 +362,8 @@
         if (!data.tweaks || data.tweaks.length === 0) {
             els.tweakList.innerHTML = `
                 <div class="no-tweaks">
-                    <div class="no-tweaks__icon">✓</div>
-                    <div class="no-tweaks__text">${esc(data.message || "No improvements needed - clean ADMET profile")}</div>
+                    <div class="no-tweaks__icon">\u2713</div>
+                    <div class="no-tweaks__text">${esc(data.message || "No improvements needed \u2014 clean ADMET profile")}</div>
                 </div>`;
             updateViewerSection(!!state.scoreData);
             if (state.scoreData) populateViewerSelect();
@@ -261,7 +379,7 @@
                     <div class="tweak-card__prop-row">
                         <span class="tweak-card__prop-name">${esc(prop.name)}</span>
                         <span class="tweak-card__before">${fmtValue(prop.before)}</span>
-                        <span class="tweak-card__arrow">→</span>
+                        <span class="tweak-card__arrow">\u2192</span>
                         <span class="tweak-card__after">${fmtValue(prop.after)}</span>
                         ${prop.fixed ? '<span class="tweak-card__fixed-badge">Fixed</span>' : ""}
                     </div>`
@@ -299,63 +417,10 @@
             })
             .join("");
 
-        if (typeof Chart !== "undefined") {
-            data.tweaks.forEach((t, i) => {
-                if (!t.radar_data || t.radar_data.length === 0) return;
-                const canvas = document.getElementById(`radar-tweak-${i}`);
-                if (!canvas) return;
-                const labels = t.radar_data.map((d) => d.name);
-                const beforeNorm = t.radar_data.map((d) => normRadarValue(d.key, d.before));
-                const afterNorm = t.radar_data.map((d) => normRadarValue(d.key, d.after));
-                const chart = new Chart(canvas, {
-                    type: "radar",
-                    data: {
-                        labels,
-                        datasets: [
-                            {
-                                label: "Before",
-                                data: beforeNorm,
-                                borderColor: "rgba(255, 69, 58, 0.85)",
-                                backgroundColor: "rgba(255, 69, 58, 0.1)",
-                                pointBackgroundColor: "rgba(255, 69, 58, 0.9)",
-                                pointRadius: 3,
-                                borderWidth: 2,
-                            },
-                            {
-                                label: "After",
-                                data: afterNorm,
-                                borderColor: "rgba(48, 209, 88, 0.85)",
-                                backgroundColor: "rgba(48, 209, 88, 0.12)",
-                                pointBackgroundColor: "rgba(48, 209, 88, 0.9)",
-                                pointRadius: 3,
-                                borderWidth: 2,
-                            },
-                        ],
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: {
-                            r: {
-                                min: 0,
-                                max: 1,
-                                ticks: { display: false },
-                                grid: { color: "rgba(0, 0, 0, 0.06)" },
-                                angleLines: { color: "rgba(0, 0, 0, 0.06)" },
-                                pointLabels: { font: { size: 11 }, color: "#555568" },
-                            },
-                        },
-                        plugins: {
-                            legend: {
-                                position: "top",
-                                labels: { font: { size: 12 }, padding: 14, usePointStyle: true, pointStyleWidth: 8 },
-                            },
-                        },
-                    },
-                });
-                state.radarCharts.push(chart);
-            });
-        }
+        data.tweaks.forEach((t, i) => {
+            const chart = makeRadarChart(`radar-tweak-${i}`, t.radar_data);
+            if (chart) state.radarCharts.push(chart);
+        });
 
         updateViewerSection(!!state.scoreData);
         if (state.scoreData) populateViewerSelect();
@@ -366,6 +431,92 @@
             els.viewerSection.classList.remove("hidden");
         } else {
             els.viewerSection.classList.add("hidden");
+        }
+    }
+
+    /* ── What-If ── */
+
+    async function applyWhatIf() {
+        const tid = els.whatifSelect.value;
+        if (!tid || !state.scoreData) return;
+
+        els.whatifApplyBtn.disabled = true;
+        els.whatifApplyBtn.classList.add("btn--loading");
+        els.whatifResult.innerHTML = `
+            <div class="computing" style="margin-top:0">
+                <div class="computing__dots">
+                    <div class="computing__dot"></div>
+                    <div class="computing__dot"></div>
+                    <div class="computing__dot"></div>
+                </div>
+                <span class="computing__text">Applying transformation\u2026</span>
+            </div>`;
+
+        try {
+            const data = await api("/whatif", { smiles: state.scoreData.smiles, transform_id: tid });
+            renderWhatIfResult(data);
+        } catch (err) {
+            els.whatifResult.innerHTML = `
+                <div class="error-card" style="margin-bottom:0">
+                    <div class="error-card__title">What-If failed</div>
+                    <div class="error-card__message">${esc(err.message)}</div>
+                </div>`;
+        } finally {
+            els.whatifApplyBtn.disabled = false;
+            els.whatifApplyBtn.classList.remove("btn--loading");
+        }
+    }
+
+    function renderWhatIfResult(data) {
+        if (state.whatifRadarChart) {
+            state.whatifRadarChart.destroy();
+            state.whatifRadarChart = null;
+        }
+
+        if (!data.applied) {
+            els.whatifResult.innerHTML = `
+                <div class="whatif-result-card">
+                    <p class="whatif-result-card__notapplied">${esc(data.message || "This transform cannot be applied to the current molecule.")}</p>
+                </div>`;
+            return;
+        }
+
+        const changesHtml = (data.changes || [])
+            .map((c) => {
+                const improved = c.good_direction === "above" ? c.after > c.before : c.after < c.before;
+                const worsened = c.good_direction === "above" ? c.after < c.before : c.after > c.before;
+                let cls = "";
+                if (improved) cls = " whatif-change-row--improved";
+                else if (worsened) cls = " whatif-change-row--worsened";
+                return `
+                    <div class="whatif-change-row${cls}">
+                        <span class="whatif-change-row__name">${esc(c.name)}</span>
+                        <span class="whatif-change-row__before">${fmtValue(c.before)}</span>
+                        <span class="whatif-change-row__arrow">\u2192</span>
+                        <span class="whatif-change-row__after">${fmtValue(c.after)}</span>
+                    </div>`;
+            })
+            .join("");
+
+        const hasRadar = data.radar_data && data.radar_data.length > 0 && typeof Chart !== "undefined";
+        const radarHtml = hasRadar
+            ? '<div class="whatif-radar-wrap"><canvas id="whatif-radar-canvas" aria-label="Radar chart"></canvas></div>'
+            : "";
+
+        els.whatifResult.innerHTML = `
+            <div class="whatif-result-card">
+                <div class="whatif-result-card__header">
+                    <div>
+                        <div class="whatif-result-card__name">${esc(data.transform_name)}</div>
+                        <div class="whatif-result-card__desc">${esc(data.description)}</div>
+                    </div>
+                </div>
+                <div class="whatif-changes">${changesHtml}</div>
+                ${radarHtml}
+            </div>`;
+
+        if (hasRadar) {
+            state.whatifRadarChart = makeRadarChart("whatif-radar-canvas", data.radar_data);
         }
     }
 
@@ -394,16 +545,28 @@
         setLoading(true);
         state.tweakData = null;
         state.inputLabel = label || null;
+        state.allEndpointsOpen = false;
+        els.allEndpoints.classList.add("hidden");
+        els.expandAllBtn.classList.add("hidden");
+        els.expandAllBtn.classList.remove("expand-btn--open");
+        els.expandAllBtn.textContent = "Show all 41 endpoints";
         if (els.resolvedSmiles) {
             els.resolvedSmiles.classList.add("hidden");
             els.resolvedSmiles.textContent = "";
+        }
+        els.whatifSection.classList.add("hidden");
+        els.whatifResult.innerHTML = "";
+        if (state.whatifRadarChart) {
+            state.whatifRadarChart.destroy();
+            state.whatifRadarChart = null;
         }
         renderScoreLoading();
         renderTweakLoading();
         els.viewerSection.classList.add("hidden");
 
-        const scorePromise = api("/score", smiles);
-        const tweakPromise = api("/tweaks", smiles);
+        const scorePromise = api("/score", { smiles });
+        const tweakPromise = api("/tweaks", { smiles });
+        const transformsPromise = loadTransforms();
 
         scorePromise
             .then((data) => {
@@ -424,10 +587,6 @@
 
         tweakPromise
             .then((data) => {
-                const n = (data && data.tweaks) ? data.tweaks.length : 0;
-                if (typeof console !== "undefined" && console.log) {
-                    console.log("[AtomsADMET] /tweaks response: " + n + " suggestion(s)", data.tweaks ? data.tweaks : data);
-                }
                 renderTweaks(data);
             })
             .catch((err) => {
@@ -439,10 +598,19 @@
                 updateViewerSection(false);
             });
 
-        Promise.allSettled([scorePromise, tweakPromise]).then(() => {
+        transformsPromise.then((transforms) => {
+            if (transforms && transforms.length > 0) {
+                populateWhatIfSelect(transforms);
+            }
+        });
+
+        Promise.allSettled([scorePromise, tweakPromise, transformsPromise]).then(() => {
             setLoading(false);
             if (state.scoreData && els.viewerSelect) {
                 populateViewerSelect();
+            }
+            if (state.scoreData) {
+                els.whatifSection.classList.remove("hidden");
             }
         });
     }
@@ -474,6 +642,8 @@
         if (e.key === "Enter") analyze(els.input.value, null);
     });
     els.viewerSelect.addEventListener("change", onViewerSelectChange);
+    els.whatifApplyBtn.addEventListener("click", applyWhatIf);
+    els.expandAllBtn.addEventListener("click", toggleAllEndpoints);
 
     $$(".preset").forEach((btn) => {
         btn.addEventListener("click", () => {

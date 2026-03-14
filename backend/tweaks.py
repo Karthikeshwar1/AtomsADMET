@@ -9,6 +9,8 @@ from scoring import (
 )
 from transforms import TRANSFORMS, apply_transform
 
+_transform_map = {t["id"]: t for t in TRANSFORMS}
+
 
 def _worst_margin_keys(original_raw, key_properties, n=5):
     """Return the n property keys with worst margin to threshold (so we can still rank tweaks when nothing 'fails')."""
@@ -163,4 +165,65 @@ def generate_tweaks(smiles):
     return {
         "smiles": canonical,
         "tweaks": unique[:3],
+    }
+
+
+def apply_single_transform(smiles, transform_id):
+    """Apply one specific transform to a molecule, re-score, and return structured results."""
+    transform = _transform_map.get(transform_id)
+    if transform is None:
+        raise ValueError(f"Unknown transform: {transform_id}")
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        raise ValueError(f"Invalid SMILES: {smiles}")
+
+    canonical = Chem.MolToSmiles(mol)
+    products = apply_transform(mol, transform)
+    if not products:
+        return {
+            "applied": False,
+            "message": f"'{transform['name']}' cannot be applied to this molecule (no matching substructure).",
+            "smiles_before": canonical,
+        }
+
+    prod_smiles, highlight_indices = products[0]
+    original_raw = get_normalized_predictions(canonical)
+    new_raw = get_normalized_predictions(prod_smiles)
+
+    changes = []
+    for prop_def in KEY_PROPERTIES:
+        key = prop_def["key"]
+        if key not in original_raw or key not in new_raw:
+            continue
+        changes.append({
+            "key": key,
+            "name": prop_def["name"],
+            "before": round(original_raw[key], 4),
+            "after": round(new_raw[key], 4),
+            "good_direction": prop_def["good_direction"],
+        })
+
+    radar_data = [
+        {
+            "key": key,
+            "name": PROPERTY_MAP[key]["name"] if key in PROPERTY_MAP else key,
+            "before": round(original_raw.get(key, 0), 4),
+            "after": round(new_raw.get(key, 0), 4),
+        }
+        for key in RADAR_PROPERTY_KEYS
+        if key in original_raw and key in new_raw
+    ]
+
+    return {
+        "applied": True,
+        "transform_id": transform_id,
+        "transform_name": transform["name"],
+        "description": transform["description"],
+        "explanation": transform["explanation"],
+        "smiles_before": canonical,
+        "smiles_after": prod_smiles,
+        "highlight_atom_indices": highlight_indices,
+        "changes": changes,
+        "radar_data": radar_data,
     }

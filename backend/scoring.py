@@ -238,8 +238,8 @@ def score_molecule(smiles):
         raise ValueError(f"Invalid SMILES string: {smiles}")
 
     canonical = Chem.MolToSmiles(mol)
-    raw = predict_raw(canonical)
-    raw = _normalize_raw(raw)
+    full_raw = predict_raw(canonical)
+    raw = _normalize_raw(full_raw)
 
     properties = []
     failing = []
@@ -282,6 +282,11 @@ def score_molecule(smiles):
     else:
         verdict = f"Significant ADMET liabilities ({fail_count}) \u2014 major optimization needed"
 
+    all_properties = sorted(
+        [{"key": k, "value": round(float(v), 4)} for k, v in full_raw.items()],
+        key=lambda x: x["key"],
+    )
+
     return {
         "smiles": canonical,
         "properties": properties,
@@ -290,4 +295,5 @@ def score_molecule(smiles):
         "failing_count": fail_count,
         "total_count": total,
         "verdict": verdict,
+        "all_properties": all_properties,
     }

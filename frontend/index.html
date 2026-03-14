@@ -64,7 +64,7 @@
                         </p>
                         <div class="viewer-controls">
                             <label for="viewer-select" class="viewer-controls__label">Show:</label>
-                            <select id="viewer-select" class="viewer-select" aria-label="Choose which structure to display">
+                            <select id="viewer-select" class="frost-select" aria-label="Choose which structure to display">
                                 <option value="">-</option>
                             </select>
                         </div>
@@ -86,6 +86,28 @@
                         </p>
                     </div>
                     <div id="score-grid" class="score-grid"></div>
+                    <button id="expand-all-btn" class="expand-btn hidden">Show all 41 endpoints</button>
+                    <div id="all-endpoints" class="all-endpoints hidden"></div>
+                </div>
+
+                <div id="whatif-section" class="panel hidden">
+                    <div class="panel__header">
+                        <h2 class="panel__title">What-If mode</h2>
+                        <p class="panel__description">
+                            Pick a structural transformation from the list and apply it to the current molecule.
+                            See how a single change shifts every ADMET score in real time.
+                        </p>
+                    </div>
+                    <div class="whatif-controls">
+                        <select id="whatif-select" class="frost-select" aria-label="Pick a transform">
+                            <option value="">Choose a transformation…</option>
+                        </select>
+                        <button id="whatif-apply-btn" class="btn btn--secondary">
+                            <span class="btn__text">Apply</span>
+                            <span class="btn__spinner" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                    <div id="whatif-result"></div>
                 </div>
 
                 <div id="tweak-section" class="panel">
@@ -104,7 +126,7 @@
         </main>
 
         <footer class="footer">
-            <p>AtomsADMET v2 &dash; Powered by ADMET-AI &amp; RDKit</p>
+            <p>AtomsADMET v3 &dash; Powered by ADMET-AI &amp; RDKit</p>
         </footer>
     </div>
 

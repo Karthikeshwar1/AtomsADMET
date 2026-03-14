@@ -16,8 +16,8 @@ from rdkit import Chem
 from fastapi.responses import PlainTextResponse
 
 from scoring import score_molecule, get_model, get_available_properties
-from tweaks import generate_tweaks
-from transforms import validate_transforms
+from tweaks import generate_tweaks, apply_single_transform
+from transforms import TRANSFORMS, validate_transforms
 from structure3d import get_3d_sdf
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -59,6 +59,11 @@ app.add_middleware(
 
 class MoleculeRequest(BaseModel):
     smiles: str
+
+
+class WhatIfRequest(BaseModel):
+    smiles: str
+    transform_id: str
 
 
 # Simple in-memory cache for name resolution
@@ -136,6 +141,25 @@ async def tweaks(request: MoleculeRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Tweak generation failed: {e}")
+
+
+@app.get("/transforms")
+async def list_transforms():
+    return [
+        {"id": t["id"], "name": t["name"], "description": t["description"]}
+        for t in TRANSFORMS
+    ]
+
+
+@app.post("/whatif")
+async def whatif(request: WhatIfRequest):
+    try:
+        smiles, _ = resolve_input(request.smiles)
+        return apply_single_transform(smiles, request.transform_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"What-If failed: {e}")
 
 
 @app.get("/health")
