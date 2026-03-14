@@ -2,3 +2,4 @@ fastapi
 uvicorn
 admet-ai
 rdkit
+pubchempy

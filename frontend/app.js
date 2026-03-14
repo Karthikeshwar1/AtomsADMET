@@ -164,7 +164,12 @@
         const tweakPromise = api("/tweaks", smiles);
 
         scorePromise
-            .then((data) => renderScore(data))
+            .then((data) => {
+                if (data.smiles) {
+                    els.input.value = data.smiles;
+                }
+                renderScore(data);
+            })
             .catch((err) => {
                 showError(err.message);
                 els.scoreGrid.innerHTML = "";

@@ -164,8 +164,18 @@ PROPERTY_MAP = {p["key"]: p for p in KEY_PROPERTIES}
 def get_model():
     global _model
     if _model is None:
-        from admet_ai import ADMETModel
-        _model = ADMETModel()
+        try:
+            from admet_ai import ADMETModel
+            _model = ADMETModel()
+        except Exception as e:
+            # Common points of failure: internet missing for initial download, or model file corruption
+            error_msg = str(e).lower()
+            if "connection" in error_msg or "timeout" in error_msg or "404" in error_msg:
+                raise RuntimeError(
+                    "ADMET-AI model could not be loaded. This often happens on the first run if there is no internet "
+                    "connection to download the required ML model weights. Please check your connection and try again."
+                ) from e
+            raise RuntimeError(f"Failed to initialize ADMET-AI model: {e}") from e
     return _model
 
 
