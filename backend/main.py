@@ -13,9 +13,12 @@ import uvicorn
 import pubchempy as pcp
 from rdkit import Chem
 
+from fastapi.responses import PlainTextResponse
+
 from scoring import score_molecule, get_model, get_available_properties
 from tweaks import generate_tweaks
 from transforms import validate_transforms
+from structure3d import get_3d_sdf
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -62,10 +65,10 @@ class MoleculeRequest(BaseModel):
 _name_cache = {}
 
 
-def resolve_input(query: str) -> str:
+def resolve_input(query: str):
     """
-    Resolve input string to a canonical SMILES.
-    First tries RDKit SMILES parsing, then local cache, then PubChem name lookup.
+    Resolve input string to (canonical_smiles, display_label).
+    display_label: the name (if resolved via PubChem) or the canonical SMILES (if input was SMILES).
     """
     query = query.strip()
     if not query:
@@ -76,27 +79,32 @@ def resolve_input(query: str) -> str:
     # 1. Try as SMILES first (fastest)
     mol = Chem.MolFromSmiles(query)
     if mol is not None:
-        return Chem.MolToSmiles(mol)
+        canonical = Chem.MolToSmiles(mol)
+        return canonical, canonical
 
     # 2. Check local cache
     if query_lower in _name_cache:
-        print(f"  Resolved '{query}' from cache: {_name_cache[query_lower]}")
-        return _name_cache[query_lower]
+        resolved = _name_cache[query_lower]
+        print(f"  Resolved '{query}' from cache: {resolved}")
+        return resolved, query
 
     # 3. Try as name via PubChem
     print(f"Resolving name '{query}' via PubChem...")
     try:
-        compounds = pcp.get_compounds(query, 'name')
+        compounds = pcp.get_compounds(query, "name")
         if compounds and compounds[0].isomeric_smiles:
             resolved = compounds[0].isomeric_smiles
             print(f"  Resolved to: {resolved}")
             _name_cache[query_lower] = resolved
-            return resolved
+            return resolved, query
     except (pcp.PubChemHTTPError, Exception) as e:
         error_msg = str(e).lower()
         if "connection" in error_msg or "timeout" in error_msg or "failed to establish" in error_msg:
-             print(f"  PubChem lookup failed (Internet issue): {e}")
-             raise ValueError(f"Could not resolve '{query}'. Internet connection required for name lookup. Please provide a SMILES string for offline use.")
+            print(f"  PubChem lookup failed (Internet issue): {e}")
+            raise ValueError(
+                f"Could not resolve '{query}'. Internet connection required for name lookup. "
+                "Please provide a SMILES string for offline use."
+            )
         print(f"  PubChem lookup failed: {e}")
 
     raise ValueError(f"Could not resolve '{query}' as a valid SMILES or chemical name.")
@@ -105,8 +113,10 @@ def resolve_input(query: str) -> str:
 @app.post("/score")
 async def score(request: MoleculeRequest):
     try:
-        smiles = resolve_input(request.smiles)
-        return score_molecule(smiles)
+        smiles, display_label = resolve_input(request.smiles)
+        data = score_molecule(smiles)
+        data["display_label"] = display_label
+        return data
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -116,8 +126,12 @@ async def score(request: MoleculeRequest):
 @app.post("/tweaks")
 async def tweaks(request: MoleculeRequest):
     try:
-        smiles = resolve_input(request.smiles)
-        return generate_tweaks(smiles)
+        smiles, display_label = resolve_input(request.smiles)
+        data = generate_tweaks(smiles)
+        data["display_label"] = display_label
+        n = len(data.get("tweaks", []))
+        print(f"  /tweaks: returning {n} suggestion(s)")
+        return data
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -130,6 +144,19 @@ async def health():
         "status": "ok",
         "properties_available": len(get_available_properties()),
     }
+
+
+@app.get("/structure3d", response_class=PlainTextResponse)
+async def structure_3d(smiles: str):
+    """Return 3D coordinates as SDF (MOL block) for the given SMILES. Used by the frontend 3D viewer."""
+    try:
+        resolved, _ = resolve_input(smiles.strip())
+        sdf = get_3d_sdf(resolved)
+        return PlainTextResponse(sdf, media_type="text/plain")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

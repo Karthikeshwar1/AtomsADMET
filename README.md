@@ -4,6 +4,17 @@ Directly addresses the #1 daily need in hit-to-lead: turning a bad scorer into c
 
 ---
 
+## Run
+
+```bash
+pip install -r requirements.txt
+cd backend && python main.py
+```
+
+Open http://localhost:8000. Enter a SMILES string or drug name (e.g. Aspirin); the search box shows the name, with the resolved SMILES below. Use the **Nitrobenzene** preset to see suggested fixes and radar charts (molecules with no failing properties show no tweaks).
+
+---
+
 # 1. Problem Statement
 
 90% of drug candidates fail in development, with ADMET issues causing ~40–50% of early attrition. Existing tools either:
@@ -38,10 +49,14 @@ Early optimization is manual, expensive, and knowledge-intensive. This tool acce
 
 IMPORTANT: Any feature or tech package or any element we will use/implement, only if its necessary or serves important purpose. 
 
-**Full Tech Stack in TECH_STACK.md file. Here is just the idea:**
+**Full Tech Stack in TECH_STACK.md.** Summary:
+
+- **Backend:** FastAPI, ADMET-AI (41 endpoints), RDKit (SMIRKS transforms, 3D via ETKDG + MMFF → SDF), PubChem name lookup. Responses include `display_label` (name or SMILES) for the UI.
+- **3D:** RDKit generates 3D coordinates (SDF); `GET /structure3d?smiles=...` returns MOL block; frontend 3Dmol.js with optional atom highlight for tweak “After”.
+- **Frontend:** Vanilla JS, Chart.js (radar per tweak), 3Dmol.js (one viewer, dropdown: input / tweak before–after). Input shows name; SMILES shown below.
 
 **Tweak Engine — how it works:**
-Uses a hardcoded library of ~15 medicinal chemistry SMARTS transformations applied via `AllChem.ReplaceSubstructs`. Tweaks are ranked by improvement on *failing endpoints only* (not overall average). Transformations include:
+Uses a hardcoded library of ~12 medicinal chemistry SMIRKS transformations (RDKit `ReactionFromSmarts` / `RunReactants`). Each product gets `highlight_atom_indices` (new atoms) for 3D highlight. Tweaks are ranked by improvement on *failing endpoints only* (not overall average). Transformations include:
 
 
 | Transformation   | Purpose                                         |

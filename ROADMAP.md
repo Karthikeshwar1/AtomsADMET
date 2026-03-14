@@ -35,25 +35,22 @@
 
 ---
 
-## Version 2 — "It Looks Good"
+## Version 2 — "It Looks Good" *(implemented)*
 *Goal: make the output visual and readable. A real person can now understand it at a glance.*
 
-### Structure Images
-- Render 2D molecule image for the input molecule
-- For each tweak: show before and after molecule side by side
-- Highlight the changed atom in a different color
+### 3D Structure Viewer
+- Single 3D viewer (one structure at a time). Dropdown: input molecule + per-tweak "Before" / "After".
+- Backend: RDKit AddHs → ETKDG (or ETKDGv2) 3D embedding → MMFF optimization → SDF (MOL block). Served via `GET /structure3d?smiles=...`.
+- Frontend: 3Dmol.js; optional highlight of changed atom(s) on "After" (orange).
 
 ### Better Score Display
-- Replace the plain table with a color-coded card grid (traffic light style)
-- Group properties into buckets: Absorption / Toxicity / Metabolism / Distribution
-- Show a tooltip on hover explaining what each property means in plain English
+- Color-coded card grid (traffic light). Grouped by Absorption / Distribution / Metabolism / Toxicity with short descriptions.
 
 ### Radar Chart
-- One radar chart per tweak showing before (red) and after (green) across 8 key properties
-- Makes the improvement visually obvious at a glance
+- One Chart.js radar per tweak: before (red) vs after (green) across 8 key properties (HIA, Caco2, Solubility, BBB, CYP3A4, CYP2D6, hERG, AMES). Values normalized so “better” is outward.
 
-### Name Lookup
-- Add a second input option: type a drug name ("aspirin") and it fetches the SMILES from PubChem automatically
+### Name Lookup & Display
+- Input: SMILES or drug name; PubChem name lookup when not valid SMILES. Search box shows name (or label); resolved canonical SMILES shown below the input.
 
 ---
 

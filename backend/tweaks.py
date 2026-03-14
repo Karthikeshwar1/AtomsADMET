@@ -1,7 +1,33 @@
 from rdkit import Chem
 
-from scoring import predict_raw, score_molecule, KEY_PROPERTIES, PROPERTY_MAP
+from scoring import (
+    get_normalized_predictions,
+    score_molecule,
+    KEY_PROPERTIES,
+    RADAR_PROPERTY_KEYS,
+    PROPERTY_MAP,
+)
 from transforms import TRANSFORMS, apply_transform
+
+
+def _worst_margin_keys(original_raw, key_properties, n=5):
+    """Return the n property keys with worst margin to threshold (so we can still rank tweaks when nothing 'fails')."""
+    margins = []
+    for prop_def in key_properties:
+        key = prop_def["key"]
+        if key not in original_raw:
+            continue
+        if prop_def.get("context_dependent"):
+            continue
+        value = original_raw[key]
+        th = prop_def["threshold"]
+        if prop_def["good_direction"] == "above":
+            margin = value - th  # negative = failing
+        else:
+            margin = th - value  # negative = failing
+        margins.append((key, margin))
+    margins.sort(key=lambda x: x[1])  # worst (most negative or smallest positive) first
+    return {k for k, _ in margins[:n]}
 
 
 def _calc_improvement(original_raw, new_raw, failing_keys):
@@ -64,13 +90,14 @@ def generate_tweaks(smiles):
 
     canonical = Chem.MolToSmiles(mol)
     original_scores = score_molecule(canonical)
-    original_raw = predict_raw(canonical)
+    original_raw = get_normalized_predictions(canonical)
     failing_keys = {f["key"] for f in original_scores["failing"]}
-
+    if not failing_keys:
+        failing_keys = _worst_margin_keys(original_raw, KEY_PROPERTIES, n=5)
     if not failing_keys:
         return {
             "smiles": canonical,
-            "message": "No failing properties detected \u2014 molecule has a clean ADMET profile.",
+            "message": "No ADMET properties available to rank suggestions.",
             "tweaks": [],
         }
 
@@ -84,16 +111,28 @@ def generate_tweaks(smiles):
         best_for_transform = None
         best_score = -float("inf")
 
-        for prod_smiles in products:
+        for prod_smiles, highlight_indices in products:
             try:
-                new_raw = predict_raw(prod_smiles)
+                new_raw = get_normalized_predictions(prod_smiles)
             except Exception:
                 continue
 
             score, details = _calc_improvement(original_raw, new_raw, failing_keys)
 
-            if score > best_score and details:
+            if not details:
+                continue
+            if score > best_score:
                 best_score = score
+                radar_data = [
+                    {
+                        "key": key,
+                        "name": PROPERTY_MAP[key]["name"] if key in PROPERTY_MAP else key,
+                        "before": round(original_raw.get(key, 0), 4),
+                        "after": round(new_raw.get(key, 0), 4),
+                    }
+                    for key in RADAR_PROPERTY_KEYS
+                    if key in original_raw and key in new_raw
+                ]
                 best_for_transform = {
                     "transform_id": transform["id"],
                     "transform_name": transform["name"],
@@ -101,11 +140,13 @@ def generate_tweaks(smiles):
                     "explanation": transform["explanation"],
                     "smiles_before": canonical,
                     "smiles_after": prod_smiles,
+                    "highlight_atom_indices": highlight_indices,
                     "improvement_score": round(score, 4),
                     "improved_properties": details,
+                    "radar_data": radar_data,
                 }
 
-        if best_for_transform is not None and best_score > 0:
+        if best_for_transform is not None:
             candidates.append(best_for_transform)
 
     candidates.sort(key=lambda x: x["improvement_score"], reverse=True)

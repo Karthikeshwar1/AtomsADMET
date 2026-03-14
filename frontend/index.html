@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="style.css">
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x1F9EA;</text></svg>">
+    <script src="https://cdn.jsdelivr.net/npm/3dmol@2.1.0/build/3Dmol-min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 
 <body>
@@ -16,7 +18,9 @@
             <div class="header__badge">Open Source</div>
             <h1 class="header__title">AtomsADMET</h1>
             <p class="header__subtitle">
-                Real ADMET scoring across 10 key endpoints with ranked structural fixes and mechanistic explanations.
+                ADMET stands for Absorption, Distribution, Metabolism, Excretion, and Toxicity — the properties that
+                predict how a molecule will behave in the body. Enter a structure to get scores and concrete,
+                ranked suggestions to fix problem areas.
             </p>
         </header>
 
@@ -24,36 +28,75 @@
             <section class="input-section">
                 <div class="input-row">
                     <input type="text" id="smiles-input" class="input-field"
-                        placeholder="Enter SMILES or chemical name (e.g. Aspirin)" spellcheck="false"
+                        placeholder="SMILES or drug name (e.g. Aspirin)" spellcheck="false"
                         autocomplete="off">
                     <button id="analyze-btn" class="btn btn--primary">
                         <span class="btn__text">Analyze</span>
                         <span class="btn__spinner" aria-hidden="true"></span>
                     </button>
                 </div>
+                <p id="resolved-smiles" class="resolved-smiles hidden" aria-live="polite"></p>
+                <p class="input-hint">
+                    <strong>SMILES</strong> is a text encoding of a molecule’s structure (atoms and bonds). You can
+                    paste a SMILES string or type a common drug name — we’ll look it up and use its structure.
+                </p>
                 <div class="presets">
                     <span class="presets__label">Try:</span>
-                    <button class="preset" data-smiles="CC(=O)Oc1ccccc1C(=O)O">Aspirin</button>
-                    <button class="preset" data-smiles="CC(C)Cc1ccc(C(C)C(=O)O)cc1">Ibuprofen</button>
-                    <button class="preset" data-smiles="O=C1CCC(=O)N1c1ccc(N2C(=O)c3ccccc3C2=O)cc1">Thalidomide</button>
+                    <button class="preset" data-smiles="CC(=O)Oc1ccccc1C(=O)O" data-label="Aspirin">Aspirin</button>
+                    <button class="preset" data-smiles="CC(C)Cc1ccc(C(C)C(=O)O)cc1" data-label="Ibuprofen">Ibuprofen</button>
+                    <button class="preset" data-smiles="O=C1CCC(=O)N1c1ccc(N2C(=O)c3ccccc3C2=O)cc1" data-label="Thalidomide">Thalidomide</button>
+                    <button class="preset" data-smiles="c1ccc(cc1)[N+](=O)[O-]" data-label="Nitrobenzene">Nitrobenzene</button>
                 </div>
             </section>
 
             <div id="error-container"></div>
 
             <section id="results" class="results hidden">
+                <!-- 3D viewer: one at a time -->
+                <div id="viewer-section" class="panel viewer-panel hidden">
+                    <div class="panel__header">
+                        <h2 class="panel__title">3D structure</h2>
+                        <p class="panel__description viewer-caption">
+                            Approximate 3D geometry of the molecule. Use the dropdown to switch between the
+                            <strong>input molecule</strong> and each suggestion’s <strong>before</strong> (original)
+                            and <strong>after</strong> (modified) structure. The highlighted atom is where the change
+                            was applied — this is what drives the predicted improvement.
+                        </p>
+                        <div class="viewer-controls">
+                            <label for="viewer-select" class="viewer-controls__label">Show:</label>
+                            <select id="viewer-select" class="viewer-select" aria-label="Choose which structure to display">
+                                <option value="">—</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="viewer-container" class="viewer-container">
+                        <div id="viewer-placeholder" class="viewer-placeholder">Run an analysis to view 3D structures.</div>
+                        <div id="viewer-3d" class="viewer-3d hidden"></div>
+                        <div id="viewer-loading" class="viewer-loading hidden">Loading…</div>
+                    </div>
+                </div>
+
                 <div id="score-section" class="panel">
                     <div class="panel__header">
-                        <h2 class="panel__title">ADMET Profile</h2>
-                        <p id="score-verdict" class="panel__verdict"></p>
+                        <h2 class="panel__title">ADMET profile</h2>
+                        <p class="panel__verdict" id="score-verdict"></p>
+                        <p class="panel__description">
+                            Predicted behavior in the body across 10 key endpoints. Green = within typical drug-like
+                            range; red = potential concern worth addressing.
+                        </p>
                     </div>
                     <div id="score-grid" class="score-grid"></div>
                 </div>
 
                 <div id="tweak-section" class="panel">
                     <div class="panel__header">
-                        <h2 class="panel__title">Suggested Fixes</h2>
-                        <p class="panel__description">Ranked by improvement on failing properties</p>
+                        <h2 class="panel__title">Suggested fixes</h2>
+                        <p class="panel__description">
+                            Ranked structural changes that may improve the red (failing) properties above. Each
+                            suggestion shows <strong>before</strong> (current molecule) vs <strong>after</strong>
+                            (one small, chemistry-standard modification) and how the scores shift. The radar chart
+                            compares the same 8 endpoints side by side.
+                        </p>
                     </div>
                     <div id="tweak-list" class="tweak-list"></div>
                 </div>
@@ -61,7 +104,7 @@
         </main>
 
         <footer class="footer">
-            <p>AtomsADMET v1 &mdash; Powered by ADMET-AI &amp; RDKit</p>
+            <p>AtomsADMET v2 &mdash; Powered by ADMET-AI &amp; RDKit</p>
         </footer>
     </div>
 

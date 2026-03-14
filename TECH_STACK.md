@@ -34,45 +34,42 @@ These are all justified — you cannot replicate them without months of work:
 | Package | What it does | Why you can't skip it |
 |---|---|---|
 | `admet-ai` | Predicts 41 real ADMET endpoints | Trained ML models on assay data — not replicable |
-| `rdkit` | Parses SMILES, applies transformations, renders 2D images | Industry-standard cheminformatics engine, 20 years of work |
+| `rdkit` | Parses SMILES, applies SMIRKS transforms, generates 3D (ETKDG/ETKDGv2 + MMFF), outputs SDF | Industry-standard cheminformatics engine |
 | `fastapi` | Thin HTTP server wrapping the above | Minimal, fast, gives you clean JSON endpoints |
 | `pubchempy` | Name → SMILES lookup via PubChem API | Trivial wrapper, saves you writing HTTP calls |
 
-That's it. No Streamlit, no Dash, no Jupyter. FastAPI is ~10 lines to set up an endpoint.
+**3D structure (V2):** `structure3d.py` uses RDKit: `AddHs` → `AllChem.EmbedMolecule(mol, ETKDGv2())` (fallback `ETKDG()` then `useRandomCoords`) → `MMFFOptimizeMolecule` → `Chem.MolToMolBlock(mol)` (SDF). Served as plain text; frontend 3Dmol.js parses SDF.
 
-**Do NOT add:** pandas, numpy (unless ADMET-AI pulls them in as dependencies), celery, any database for V1.
+**Do NOT add:** pandas, numpy (unless ADMET-AI pulls them in), celery, any database for V1.
 
 ---
 
-## API Design (4 endpoints, that's all V1 needs)
+## API Design
 ```
 POST /score
-  body: { smiles: "CCO" }
-  returns: { properties: [...], failing: [...] }
+  body: { smiles: "CCO" }  (or drug name)
+  returns: { smiles, display_label, properties: [...], failing: [...], verdict }
+  display_label: name if resolved via PubChem, else canonical SMILES.
 
 POST /tweaks
   body: { smiles: "CCO" }
-  returns: { tweaks: [{ name, smiles_after, delta_scores, explanation }] }
+  returns: { smiles, display_label, tweaks: [{ transform_name, smiles_before, smiles_after, highlight_atom_indices, improved_properties, radar_data, explanation }] }
 
-GET  /image?smiles=CCO
-  returns: PNG image of the molecule (rendered by RDKit)
-
-GET  /image/diff?before=CCO&after=CCOF&atom=3
-  returns: PNG with changed atom highlighted
+GET /structure3d?smiles=CCO
+  returns: SDF (MOL block) with 3D coordinates. Input resolved via same name/SMILES logic as above.
+  Used by the frontend 3D viewer (3Dmol.js).
 ```
 
 ---
 
-## Frontend
+## Frontend (V2)
 
-Plain HTML + CSS + vanilla JS for V1. No React, no build step, no bundler.
+Plain HTML + CSS + vanilla JS. No build step.
 
-- One HTML file, one CSS file, one JS file
-- JS calls your FastAPI endpoints with `fetch()`
-- Render the molecule image with a plain `<img src="/image?smiles=...">` tag
-- Radar chart: use **D3.js** (single script tag, no install) — this is the one JS library worth pulling in because drawing SVG radar charts by hand is genuinely painful and D3 gives you full visual control unlike Chart.js
-
-For V3+, if the UI grows complex, migrate to React — but V1 and V2 don't need it.
+- HTML, CSS, one app.js. Fetch `/score`, `/tweaks`, `/structure3d`.
+- **3D viewer:** 3Dmol.js (CDN). One viewer; dropdown to pick input molecule or a tweak’s before/after. Structure loaded via `GET /structure3d?smiles=...` (SDF). Changed atoms on “After” highlighted (orange) using `highlight_atom_indices` from the tweaks response.
+- **Radar chart:** Chart.js (CDN), type `radar`, one chart per tweak (before vs after on 8 properties).
+- Input shows **display label** (name when resolved via PubChem); canonical **SMILES** shown below the search box.
 
 ---
 

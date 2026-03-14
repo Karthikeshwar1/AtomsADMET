@@ -30,8 +30,8 @@ KEY_PROPERTIES = [
         "good_label": "Permeable",
         "bad_label": "Low permeability",
         "explanation": (
-            "Caco-2 cell permeability measures how easily a drug crosses the intestinal "
-            "epithelium. Values above \u22125.15 log cm/s indicate good permeability for oral drugs."
+            "Caco-2 is a standard cell-based assay that predicts how well a compound crosses "
+            "the gut lining. Values above \u22125.15 log cm/s indicate good permeability for oral drugs."
         ),
     },
     {
@@ -60,8 +60,8 @@ KEY_PROPERTIES = [
         "good_label": "BBB-permeable",
         "bad_label": "BBB-impermeable",
         "explanation": (
-            "Probability of crossing the blood-brain barrier. Essential for CNS drugs, "
-            "but may be undesirable for peripherally-acting drugs."
+            "Predicts whether the molecule can cross the blood\u2013brain barrier. Desirable for "
+            "CNS drugs; often undesirable for drugs meant to act only in the body."
         ),
         "context_dependent": True,
     },
@@ -76,8 +76,8 @@ KEY_PROPERTIES = [
         "good_label": "Not a P-gp substrate",
         "bad_label": "P-gp substrate \u2014 efflux risk",
         "explanation": (
-            "P-glycoprotein actively pumps substrates out of cells, reducing absorption "
-            "and brain penetration. Being a P-gp substrate can limit oral bioavailability."
+            "P-gp is an efflux pump that pushes some drugs out of cells, reducing absorption "
+            "and brain uptake. If the molecule is a P-gp substrate, oral bioavailability can be limited."
         ),
     },
     {
@@ -121,9 +121,8 @@ KEY_PROPERTIES = [
         "good_label": "Safe",
         "bad_label": "Blocker \u2014 cardiac arrhythmia risk",
         "explanation": (
-            "hERG potassium channel blocking can cause fatal cardiac arrhythmia (QT "
-            "prolongation). This killed terfenadine (Seldane) and cisapride (Propulsid) "
-            "and is now a mandatory safety screen."
+            "Blocking the hERG potassium channel can cause dangerous heart rhythm issues (QT prolongation). "
+            "This is a standard safety screen; several drugs were withdrawn for this reason."
         ),
     },
     {
@@ -137,8 +136,8 @@ KEY_PROPERTIES = [
         "good_label": "Non-mutagenic",
         "bad_label": "Mutagenic \u2014 DNA damage risk",
         "explanation": (
-            "The AMES test detects chemicals that cause bacterial DNA mutations. A positive "
-            "result is a serious red flag that can halt drug development entirely."
+            "The AMES assay tests for DNA mutagenicity in bacteria. A positive result is a "
+            "major liability and can stop a compound from advancing in development."
         ),
     },
     {
@@ -152,13 +151,25 @@ KEY_PROPERTIES = [
         "good_label": "Safe",
         "bad_label": "Hepatotoxic risk",
         "explanation": (
-            "Drug-Induced Liver Injury is a leading cause of post-market drug withdrawal. "
-            "Troglitazone (Rezulin) and bromfenac (Duract) were both pulled for DILI."
+            "Predicts risk of drug-induced liver injury. DILI is a common reason for "
+            "post-market withdrawal, so this is a key safety endpoint."
         ),
     },
 ]
 
 PROPERTY_MAP = {p["key"]: p for p in KEY_PROPERTIES}
+
+# Subset of 8 properties for radar chart (before/after per tweak)
+RADAR_PROPERTY_KEYS = [
+    "HIA_Hou",
+    "Caco2_Wang",
+    "Solubility_AqSolDB",
+    "BBB_Martins",
+    "CYP3A4_Veith",
+    "CYP2D6_Veith",
+    "hERG",
+    "AMES",
+]
 
 
 def get_model():
@@ -196,10 +207,28 @@ def get_available_properties():
     return _discovered_keys or []
 
 
+def get_normalized_predictions(smiles):
+    """Return ADMET predictions with keys normalized to our KEY_PROPERTIES names."""
+    return _normalize_raw(predict_raw(smiles))
+
+
 def _is_passing(value, prop_def):
     if prop_def["good_direction"] == "above":
         return value >= prop_def["threshold"]
     return value < prop_def["threshold"]
+
+
+def _normalize_raw(raw):
+    """Map raw ADMET-AI keys to our KEY_PROPERTIES keys (exact match, then case-insensitive)."""
+    out = {}
+    raw_lower = {k.lower(): v for k, v in raw.items()}
+    for prop_def in KEY_PROPERTIES:
+        key = prop_def["key"]
+        if key in raw:
+            out[key] = raw[key]
+        elif key.lower() in raw_lower:
+            out[key] = raw_lower[key.lower()]
+    return out
 
 
 def score_molecule(smiles):
@@ -210,6 +239,7 @@ def score_molecule(smiles):
 
     canonical = Chem.MolToSmiles(mol)
     raw = predict_raw(canonical)
+    raw = _normalize_raw(raw)
 
     properties = []
     failing = []

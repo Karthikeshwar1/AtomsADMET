@@ -175,10 +175,19 @@ def _get_reaction(smirks):
     return _compiled_reactions[smirks]
 
 
+def _get_new_atom_indices(product_mol):
+    """Return 0-based indices of atoms in the product that are 'new' (no atom map from reactant)."""
+    return [
+        i for i in range(product_mol.GetNumAtoms())
+        if product_mol.GetAtomWithIdx(i).GetAtomMapNum() == 0
+    ]
+
+
 def apply_transform(mol, transform):
     """Apply a SMIRKS transformation to a molecule.
 
-    Returns a list of unique, valid product SMILES strings (max 3 per transform).
+    Returns a list of (smiles, highlight_indices) for up to 3 products.
+    highlight_indices are 0-based atom indices in the product to highlight (the changed/new atoms).
     """
     rxn = _get_reaction(transform["smirks"])
     if rxn is None:
@@ -206,7 +215,6 @@ def apply_transform(mol, transform):
         if not smi or smi == original_smiles or smi in seen:
             continue
 
-        # Reject products with radicals or invalid valence
         valid = True
         for atom in product.GetAtoms():
             if atom.GetNumRadicalElectrons() > 0:
@@ -215,8 +223,9 @@ def apply_transform(mol, transform):
         if not valid:
             continue
 
+        highlight = _get_new_atom_indices(product)
         seen.add(smi)
-        products.append(smi)
+        products.append((smi, highlight))
         if len(products) >= 3:
             break
 
@@ -225,7 +234,7 @@ def apply_transform(mol, transform):
 
 def validate_transforms():
     """Validate all SMIRKS at startup. Returns list of (id, ok, error)."""
-    test_mol = Chem.MolFromSmiles("c1ccc(C)cc1O")  # p-cresol: has aromatic H, CH3, OH
+    test_mol = Chem.MolFromSmiles("c1ccc(C)cc1O")
     results = []
     for t in TRANSFORMS:
         rxn = _get_reaction(t["smirks"])
