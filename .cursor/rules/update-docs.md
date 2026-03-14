@@ -17,4 +17,4 @@ After every code change, update the relevant documentation:
 | Name lookup, display label, PubChem | `TECH_STACK.md`, `README.md` |
 | Cursor/IDE conventions or patterns | `.cursor/rules/*.mdc` |
 
-Keep docs concise — update only the affected sections, don't rewrite entire files.
+Keep docs concise - update only the affected sections, don't rewrite entire files.

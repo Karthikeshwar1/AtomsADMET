@@ -200,15 +200,13 @@
                                 const delay = i * 0.04;
                                 return `
                                 <div class="score-card score-card--${status}" style="animation-delay: ${delay}s">
-                                    <div class="score-card__indicator"></div>
-                                    <div class="score-card__content">
-                                        <div class="score-card__header">
-                                            <span class="score-card__name">${esc(p.name)}</span>
-                                            <span class="score-card__value">${fmtValue(p.value)}</span>
-                                        </div>
-                                        <div class="score-card__label">${esc(p.label)}</div>
-                                        <div class="score-card__explanation">${esc(p.explanation)}</div>
+                                    <div class="score-card__top">
+                                        <div class="score-card__indicator"></div>
+                                        <span class="score-card__name">${esc(p.name)}</span>
+                                        <span class="score-card__value">${fmtValue(p.value)}</span>
                                     </div>
+                                    <div class="score-card__label">${esc(p.label)}</div>
+                                    <div class="score-card__explanation">${esc(p.explanation)}</div>
                                 </div>`;
                             })
                             .join("")}
@@ -247,7 +245,7 @@
             els.tweakList.innerHTML = `
                 <div class="no-tweaks">
                     <div class="no-tweaks__icon">✓</div>
-                    <div class="no-tweaks__text">${esc(data.message || "No improvements needed — clean ADMET profile")}</div>
+                    <div class="no-tweaks__text">${esc(data.message || "No improvements needed - clean ADMET profile")}</div>
                 </div>`;
             updateViewerSection(!!state.scoreData);
             if (state.scoreData) populateViewerSelect();
@@ -314,15 +312,45 @@
                     data: {
                         labels,
                         datasets: [
-                            { label: "Before", data: beforeNorm, borderColor: "rgba(255, 59, 48, 0.9)", backgroundColor: "rgba(255, 59, 48, 0.15)", pointBackgroundColor: "rgba(255, 59, 48, 0.9)" },
-                            { label: "After", data: afterNorm, borderColor: "rgba(52, 199, 89, 0.9)", backgroundColor: "rgba(52, 199, 89, 0.15)", pointBackgroundColor: "rgba(52, 199, 89, 0.9)" },
+                            {
+                                label: "Before",
+                                data: beforeNorm,
+                                borderColor: "rgba(255, 69, 58, 0.85)",
+                                backgroundColor: "rgba(255, 69, 58, 0.1)",
+                                pointBackgroundColor: "rgba(255, 69, 58, 0.9)",
+                                pointRadius: 3,
+                                borderWidth: 2,
+                            },
+                            {
+                                label: "After",
+                                data: afterNorm,
+                                borderColor: "rgba(48, 209, 88, 0.85)",
+                                backgroundColor: "rgba(48, 209, 88, 0.12)",
+                                pointBackgroundColor: "rgba(48, 209, 88, 0.9)",
+                                pointRadius: 3,
+                                borderWidth: 2,
+                            },
                         ],
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        scales: { r: { min: 0, max: 1 } },
-                        plugins: { legend: { position: "top" } },
+                        scales: {
+                            r: {
+                                min: 0,
+                                max: 1,
+                                ticks: { display: false },
+                                grid: { color: "rgba(0, 0, 0, 0.06)" },
+                                angleLines: { color: "rgba(0, 0, 0, 0.06)" },
+                                pointLabels: { font: { size: 11 }, color: "#555568" },
+                            },
+                        },
+                        plugins: {
+                            legend: {
+                                position: "top",
+                                labels: { font: { size: 12 }, padding: 14, usePointStyle: true, pointStyleWidth: 8 },
+                            },
+                        },
                     },
                 });
                 state.radarCharts.push(chart);
@@ -357,7 +385,7 @@
 
     /* ── Main flow ── */
 
-    async function analyze(smiles) {
+    async function analyze(smiles, label) {
         smiles = smiles.trim();
         if (!smiles) return;
 
@@ -365,6 +393,7 @@
         els.results.classList.remove("hidden");
         setLoading(true);
         state.tweakData = null;
+        state.inputLabel = label || null;
         if (els.resolvedSmiles) {
             els.resolvedSmiles.classList.add("hidden");
             els.resolvedSmiles.textContent = "";
@@ -378,8 +407,9 @@
 
         scorePromise
             .then((data) => {
-                if (data.display_label != null) els.input.value = data.display_label;
-                else if (data.smiles) els.input.value = data.smiles;
+                const name = state.inputLabel || data.display_label || data.smiles;
+                const isName = name && name !== data.smiles;
+                els.input.value = isName ? name : (data.display_label || data.smiles);
                 if (data.smiles && els.resolvedSmiles) {
                     els.resolvedSmiles.textContent = data.smiles;
                     els.resolvedSmiles.classList.remove("hidden");
@@ -439,17 +469,17 @@
 
     /* ── Events ── */
 
-    els.analyzeBtn.addEventListener("click", () => analyze(els.input.value));
+    els.analyzeBtn.addEventListener("click", () => analyze(els.input.value, null));
     els.input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") analyze(els.input.value);
+        if (e.key === "Enter") analyze(els.input.value, null);
     });
     els.viewerSelect.addEventListener("change", onViewerSelectChange);
 
     $$(".preset").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const label = btn.dataset.label || btn.dataset.smiles;
+            const label = btn.dataset.label || btn.textContent.trim();
             els.input.value = label;
-            analyze(btn.dataset.smiles);
+            analyze(btn.dataset.smiles, label);
         });
     });
 })();

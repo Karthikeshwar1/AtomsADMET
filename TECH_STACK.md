@@ -3,17 +3,17 @@
 
 ## The Core Constraint
 
-Almost all cheminformatics packages (RDKit, ADMET-AI, PubChemPy) are Python-only. There is no Go equivalent for any of them — the entire field runs on Python. This means:
+Almost all cheminformatics packages (RDKit, ADMET-AI, PubChemPy) are Python-only. There is no Go equivalent for any of them - the entire field runs on Python. This means:
 
 - **Backend must be Python.** No way around it.
 - **Frontend can be anything.** You have full control here.
-- **Go is not viable** — you'd be rewriting Python libraries from scratch, which defeats the purpose entirely.
+- **Go is not viable** - you'd be rewriting Python libraries from scratch, which defeats the purpose entirely.
 
 ---
 
 ## Recommended Architecture: Python Backend + Web Frontend
 ```
-Browser (your UI — HTML/CSS/JS, full control)
+Browser (your UI - HTML/CSS/JS, full control)
         ↕  JSON over HTTP
 Python FastAPI server (scoring, tweaks, image generation)
         ↕
@@ -21,7 +21,7 @@ RDKit + ADMET-AI (runs locally, no external calls)
 ```
 
 This gives you:
-- Full UI control — write whatever HTML/CSS/JS you want, no framework forcing its component style on you
+- Full UI control - write whatever HTML/CSS/JS you want, no framework forcing its component style on you
 - Python only where Python is actually needed (the science layer)
 - Clean separation: the frontend knows nothing about cheminformatics, the backend knows nothing about UI
 
@@ -29,11 +29,11 @@ This gives you:
 
 ## Python Packages You Actually Need
 
-These are all justified — you cannot replicate them without months of work:
+These are all justified - you cannot replicate them without months of work:
 
 | Package | What it does | Why you can't skip it |
 |---|---|---|
-| `admet-ai` | Predicts 41 real ADMET endpoints | Trained ML models on assay data — not replicable |
+| `admet-ai` | Predicts 41 real ADMET endpoints | Trained ML models on assay data - not replicable |
 | `rdkit` | Parses SMILES, applies SMIRKS transforms, generates 3D (ETKDG/ETKDGv2 + MMFF), outputs SDF | Industry-standard cheminformatics engine |
 | `fastapi` | Thin HTTP server wrapping the above | Minimal, fast, gives you clean JSON endpoints |
 | `pubchempy` | Name → SMILES lookup via PubChem API | Trivial wrapper, saves you writing HTTP calls |
@@ -77,7 +77,7 @@ Plain HTML + CSS + vanilla JS. No build step.
 
 - ADMET-AI loads its ML models once at server startup (~2–3 seconds). Each inference after that is <1 second on CPU. Load models at boot, keep them in memory.
 - RDKit operations (SMARTS matching, image rendering) are microseconds. Not a concern.
-- The transformation library applies ~15 SMARTS patterns and re-runs ADMET-AI on each variant. That's 15 inference calls = ~5–10 seconds total. Run this async so the UI isn't blocked — return the `/score` result immediately, stream tweaks as they compute.
+- The transformation library applies ~15 SMARTS patterns and re-runs ADMET-AI on each variant. That's 15 inference calls = ~5–10 seconds total. Run this async so the UI isn't blocked - return the `/score` result immediately, stream tweaks as they compute.
 - No database needed for V1–V3. Everything is stateless: in → compute → out.
 
 ---

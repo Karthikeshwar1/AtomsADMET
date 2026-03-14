@@ -1,4 +1,4 @@
-## Version 1 — "It Works"
+## Version 1 - "It Works"
 *Goal: input a molecule, see real scores, see 3 tweak suggestions. Nothing fancy. Main pipeline functional.*
 
 ### Input
@@ -9,7 +9,7 @@
 ### Scoring Panel
 - Run ADMET-AI on the input molecule
 - Show a simple table: property name | value | pass/fail
-- Only show 8–10 most important endpoints (not all 41) — things like:
+- Only show 8–10 most important endpoints (not all 41) - things like:
   - Is it likely absorbed orally? (Caco-2 permeability)
   - Does it block a liver enzyme? (CYP3A4 inhibition)
   - Does it affect heart rhythm? (hERG)
@@ -23,7 +23,7 @@
 - Show top 3 tweaks, each as:
   - Name of the change ("Add fluorine at metabolic soft spot")
   - Which failing property it fixes and by how much
-  - Plain text explanation (hardcoded — not AI-generated)
+  - Plain text explanation (hardcoded - not AI-generated)
   - Two SMILES strings: before and after (no structure image yet)
 
 ### What's NOT in V1
@@ -35,7 +35,7 @@
 
 ---
 
-## Version 2 — "It Looks Good" *(implemented)*
+## Version 2 - "It Looks Good" *(implemented)*
 *Goal: make the output visual and readable. A real person can now understand it at a glance.*
 
 ### 3D Structure Viewer
@@ -54,13 +54,13 @@
 
 ---
 
-## Version 3 — "It's Actually Useful"
+## Version 3 - "It's Actually Useful"
 *Goal: add the features that make a medicinal chemist actually trust and use it.*
 
 ### Experimental Evidence Per Tweak
 - For each suggested tweak, show a note like:
   > "In 312 real drug pairs in the ChEMBL database, adding fluorine here improved liver stability by 2.8× on average"
-- This is real experimental data from ChEMBL's free API — not a model prediction
+- This is real experimental data from ChEMBL's free API - not a model prediction
 - Makes the suggestion credible, not just algorithmic
 
 ### Manual What-If Mode
@@ -74,7 +74,7 @@
 
 ---
 
-## Version 4 — "It Scales"
+## Version 4 - "It Scales"
 *Goal: make it useful for teams and research groups, not just individuals.*
 
 ### Batch Mode
