@@ -1,0 +1,253 @@
+from rdkit import Chem
+
+_model = None
+_discovered_keys = None
+
+KEY_PROPERTIES = [
+    {
+        "key": "HIA_Hou",
+        "name": "Oral Absorption",
+        "short": "Absorbed orally?",
+        "category": "Absorption",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "above",
+        "good_label": "Likely absorbed",
+        "bad_label": "Poorly absorbed",
+        "explanation": (
+            "Probability of being absorbed through the human intestinal lining. "
+            "Values above 0.5 indicate the molecule is likely orally bioavailable."
+        ),
+    },
+    {
+        "key": "Caco2_Wang",
+        "name": "Caco-2 Permeability",
+        "short": "Crosses gut lining?",
+        "category": "Absorption",
+        "type": "regression",
+        "threshold": -5.15,
+        "good_direction": "above",
+        "good_label": "Permeable",
+        "bad_label": "Low permeability",
+        "explanation": (
+            "Caco-2 cell permeability measures how easily a drug crosses the intestinal "
+            "epithelium. Values above \u22125.15 log cm/s indicate good permeability for oral drugs."
+        ),
+    },
+    {
+        "key": "Solubility_AqSolDB",
+        "name": "Aqueous Solubility",
+        "short": "Dissolves in water?",
+        "category": "Absorption",
+        "type": "regression",
+        "threshold": -4.0,
+        "good_direction": "above",
+        "good_label": "Soluble",
+        "bad_label": "Poorly soluble",
+        "explanation": (
+            "Aqueous solubility (logS mol/L). A drug must dissolve to be absorbed. "
+            "Values above \u22124.0 are generally acceptable for oral formulation."
+        ),
+    },
+    {
+        "key": "BBB_Martins",
+        "name": "BBB Penetration",
+        "short": "Reaches the brain?",
+        "category": "Distribution",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "above",
+        "good_label": "BBB-permeable",
+        "bad_label": "BBB-impermeable",
+        "explanation": (
+            "Probability of crossing the blood-brain barrier. Essential for CNS drugs, "
+            "but may be undesirable for peripherally-acting drugs."
+        ),
+        "context_dependent": True,
+    },
+    {
+        "key": "Pgp_Broccatelli",
+        "name": "P-gp Substrate",
+        "short": "Pumped out of cells?",
+        "category": "Distribution",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Not a P-gp substrate",
+        "bad_label": "P-gp substrate \u2014 efflux risk",
+        "explanation": (
+            "P-glycoprotein actively pumps substrates out of cells, reducing absorption "
+            "and brain penetration. Being a P-gp substrate can limit oral bioavailability."
+        ),
+    },
+    {
+        "key": "CYP3A4_Veith",
+        "name": "CYP3A4 Inhibition",
+        "short": "Blocks liver enzyme?",
+        "category": "Metabolism",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Safe",
+        "bad_label": "Inhibitor \u2014 drug interaction risk",
+        "explanation": (
+            "CYP3A4 metabolizes ~50% of marketed drugs. Inhibiting it causes dangerous "
+            "drug-drug interactions. This killed mibefradil (Posicor) in 1998."
+        ),
+    },
+    {
+        "key": "CYP2D6_Veith",
+        "name": "CYP2D6 Inhibition",
+        "short": "Blocks CYP2D6?",
+        "category": "Metabolism",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Safe",
+        "bad_label": "Inhibitor \u2014 drug interaction risk",
+        "explanation": (
+            "CYP2D6 metabolizes ~25% of drugs including many antidepressants and "
+            "beta-blockers. Inhibition can cause toxic accumulation of co-administered drugs."
+        ),
+    },
+    {
+        "key": "hERG",
+        "name": "hERG Blocking",
+        "short": "Cardiac risk?",
+        "category": "Toxicity",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Safe",
+        "bad_label": "Blocker \u2014 cardiac arrhythmia risk",
+        "explanation": (
+            "hERG potassium channel blocking can cause fatal cardiac arrhythmia (QT "
+            "prolongation). This killed terfenadine (Seldane) and cisapride (Propulsid) "
+            "and is now a mandatory safety screen."
+        ),
+    },
+    {
+        "key": "AMES",
+        "name": "AMES Mutagenicity",
+        "short": "Causes DNA damage?",
+        "category": "Toxicity",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Non-mutagenic",
+        "bad_label": "Mutagenic \u2014 DNA damage risk",
+        "explanation": (
+            "The AMES test detects chemicals that cause bacterial DNA mutations. A positive "
+            "result is a serious red flag that can halt drug development entirely."
+        ),
+    },
+    {
+        "key": "DILI",
+        "name": "Hepatotoxicity",
+        "short": "Toxic to liver?",
+        "category": "Toxicity",
+        "type": "classification",
+        "threshold": 0.5,
+        "good_direction": "below",
+        "good_label": "Safe",
+        "bad_label": "Hepatotoxic risk",
+        "explanation": (
+            "Drug-Induced Liver Injury is a leading cause of post-market drug withdrawal. "
+            "Troglitazone (Rezulin) and bromfenac (Duract) were both pulled for DILI."
+        ),
+    },
+]
+
+PROPERTY_MAP = {p["key"]: p for p in KEY_PROPERTIES}
+
+
+def get_model():
+    global _model
+    if _model is None:
+        from admet_ai import ADMETModel
+        _model = ADMETModel()
+    return _model
+
+
+def predict_raw(smiles):
+    """Run ADMET-AI prediction. Returns dict of property_name -> float value."""
+    global _discovered_keys
+    model = get_model()
+    preds = model.predict(smiles=smiles)
+
+    if _discovered_keys is None:
+        _discovered_keys = sorted(preds.keys())
+
+    return {k: float(v) for k, v in preds.items()}
+
+
+def get_available_properties():
+    """Return list of all property keys ADMET-AI provides (populated after first prediction)."""
+    return _discovered_keys or []
+
+
+def _is_passing(value, prop_def):
+    if prop_def["good_direction"] == "above":
+        return value >= prop_def["threshold"]
+    return value < prop_def["threshold"]
+
+
+def score_molecule(smiles):
+    """Score a molecule and return structured results for the 10 key properties."""
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        raise ValueError(f"Invalid SMILES string: {smiles}")
+
+    canonical = Chem.MolToSmiles(mol)
+    raw = predict_raw(canonical)
+
+    properties = []
+    failing = []
+
+    for prop_def in KEY_PROPERTIES:
+        key = prop_def["key"]
+        if key not in raw:
+            continue
+
+        value = raw[key]
+        passing = _is_passing(value, prop_def)
+        context_dependent = prop_def.get("context_dependent", False)
+
+        entry = {
+            "key": key,
+            "name": prop_def["name"],
+            "short": prop_def["short"],
+            "category": prop_def["category"],
+            "value": round(value, 4),
+            "passing": passing,
+            "label": prop_def["good_label"] if passing else prop_def["bad_label"],
+            "explanation": prop_def["explanation"],
+            "good_direction": prop_def["good_direction"],
+            "context_dependent": context_dependent,
+        }
+
+        properties.append(entry)
+        if not passing and not context_dependent:
+            failing.append(entry)
+
+    fail_count = len(failing)
+    total = len(properties)
+
+    if fail_count == 0:
+        verdict = "Excellent ADMET profile \u2014 all properties within acceptable ranges"
+    elif fail_count <= 2:
+        verdict = f"Good overall with {fail_count} concern{'s' if fail_count > 1 else ''} to address"
+    elif fail_count <= 4:
+        verdict = f"Multiple ADMET concerns ({fail_count}) \u2014 structural optimization recommended"
+    else:
+        verdict = f"Significant ADMET liabilities ({fail_count}) \u2014 major optimization needed"
+
+    return {
+        "smiles": canonical,
+        "properties": properties,
+        "failing": failing,
+        "passing_count": total - fail_count,
+        "failing_count": fail_count,
+        "total_count": total,
+        "verdict": verdict,
+    }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenADMET</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#x1F9EA;</text></svg>">
+</head>
+
+<body>
+    <div class="app">
+        <header class="header">
+            <div class="header__badge">Open Source</div>
+            <h1 class="header__title">OpenADMET</h1>
+            <p class="header__subtitle">
+                Real ADMET scoring across 10 key endpoints with ranked structural fixes and mechanistic explanations.
+            </p>
+        </header>
+
+        <main class="main">
+            <section class="input-section">
+                <div class="input-row">
+                    <input type="text" id="smiles-input" class="input-field"
+                        placeholder="Enter a SMILES string  (e.g. CC(=O)Oc1ccccc1C(=O)O)" spellcheck="false"
+                        autocomplete="off">
+                    <button id="analyze-btn" class="btn btn--primary">
+                        <span class="btn__text">Analyze</span>
+                        <span class="btn__spinner" aria-hidden="true"></span>
+                    </button>
+                </div>
+                <div class="presets">
+                    <span class="presets__label">Try:</span>
+                    <button class="preset" data-smiles="CC(=O)Oc1ccccc1C(=O)O">Aspirin</button>
+                    <button class="preset" data-smiles="CC(C)Cc1ccc(C(C)C(=O)O)cc1">Ibuprofen</button>
+                    <button class="preset" data-smiles="O=C1CCC(=O)N1c1ccc(N2C(=O)c3ccccc3C2=O)cc1">Thalidomide</button>
+                </div>
+            </section>
+
+            <div id="error-container"></div>
+
+            <section id="results" class="results hidden">
+                <div id="score-section" class="panel">
+                    <div class="panel__header">
+                        <h2 class="panel__title">ADMET Profile</h2>
+                        <p id="score-verdict" class="panel__verdict"></p>
+                    </div>
+                    <div id="score-grid" class="score-grid"></div>
+                </div>
+
+                <div id="tweak-section" class="panel">
+                    <div class="panel__header">
+                        <h2 class="panel__title">Suggested Fixes</h2>
+                        <p class="panel__description">Ranked by improvement on failing properties</p>
+                    </div>
+                    <div id="tweak-list" class="tweak-list"></div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p>OpenADMET v1 &mdash; Powered by ADMET-AI &amp; RDKit</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
